@@ -21,6 +21,7 @@ import {
   EyeOff,
   Filter,
   Ghost,
+  MessageCircle,
   PencilLine,
   StickyNote,
   X,
@@ -34,6 +35,8 @@ import { PhoneInput } from "@/components/ui/phone-input";
 import { Textarea } from "@/components/ui/textarea";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
+
+import { sendBookingWhatsAppAction } from "./actions";
 
 const PRIVACY_KEY = "pwc.bookings.privacy";
 const TZ = "America/New_York";
@@ -580,6 +583,10 @@ export function BookingsList({
   const [privacyOn, setPrivacyOn] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [sendingWhatsAppId, setSendingWhatsAppId] = useState<string | null>(
+    null,
+  );
   const [, startTransition] = useTransition();
 
   const [selectedTourIds, setSelectedTourIds] = useState<string[]>([]);
@@ -777,6 +784,41 @@ export function BookingsList({
     [],
   );
 
+  // ── WhatsApp confirmation (server action: Twilio creds stay server-side) ──
+
+  const handleSendWhatsApp = useCallback(async (booking: BookingRow) => {
+    const customerName = booking.customer?.full_name ?? "this customer";
+    const phone = booking.customer?.phone ?? "";
+    if (!phone) return;
+    if (
+      !confirm(
+        `Send a WhatsApp booking confirmation to ${customerName} at ${formatPhone(phone)}?`,
+      )
+    ) {
+      return;
+    }
+    setSendingWhatsAppId(booking.id);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      const res = await sendBookingWhatsAppAction(booking.id);
+      if (res.error) {
+        setErrorMsg(res.error);
+      } else {
+        setSuccessMsg(`WhatsApp confirmation sent to ${customerName}.`);
+        window.setTimeout(() => {
+          setSuccessMsg((current) =>
+            current === `WhatsApp confirmation sent to ${customerName}.`
+              ? null
+              : current,
+          );
+        }, 5000);
+      }
+    } finally {
+      setSendingWhatsAppId(null);
+    }
+  }, []);
+
   // ── Check-in toggle (optimistic + browser client) ──────────────────────────
 
   const handleToggleCheckIn = useCallback(
@@ -959,6 +1001,11 @@ export function BookingsList({
           {errorMsg}
         </p>
       )}
+      {successMsg && (
+        <p className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-700">
+          {successMsg}
+        </p>
+      )}
 
       {groups.length === 0 ? (
         <EmptyState />
@@ -995,6 +1042,9 @@ export function BookingsList({
                       onCopyField={handleCopyField}
                       onToggleCheckIn={() => void handleToggleCheckIn(booking)}
                       onEdit={() => setEditBooking(booking)}
+                      canSendWhatsApp={role !== "check_in"}
+                      sendingWhatsApp={sendingWhatsAppId === booking.id}
+                      onSendWhatsApp={() => void handleSendWhatsApp(booking)}
                       noteOpen={openNoteBookingId === booking.id}
                       noteLayout={
                         openNoteBookingId === booking.id ? openNoteLayout : null
@@ -1151,6 +1201,9 @@ function BookingRowItem({
   onCopyField,
   onToggleCheckIn,
   onEdit,
+  canSendWhatsApp,
+  sendingWhatsApp,
+  onSendWhatsApp,
   businessName,
   color,
   noteOpen,
@@ -1168,6 +1221,9 @@ function BookingRowItem({
   onCopyField: (key: string, value: string, errorMessage: string) => void;
   onToggleCheckIn: () => void;
   onEdit: () => void;
+  canSendWhatsApp: boolean;
+  sendingWhatsApp: boolean;
+  onSendWhatsApp: () => void;
   businessName: string;
   color: string | null;
   noteOpen: boolean;
@@ -1203,6 +1259,7 @@ function BookingRowItem({
 
   const totalPax = booking.pax_adult + booking.pax_child + booking.pax_infant;
   const tint = tourTint(color);
+  const showWhatsApp = canSendWhatsApp && Boolean(phoneRaw) && !cancelled;
 
   return (
     <article
@@ -1254,6 +1311,20 @@ function BookingRowItem({
             aria-label="Toggle check-in"
             className="size-5 accent-fuchsia-600 disabled:cursor-not-allowed disabled:opacity-50"
           />
+          {showWhatsApp ? (
+            <button
+              type="button"
+              onClick={onSendWhatsApp}
+              disabled={sendingWhatsApp}
+              className={cn(
+                rowActionButtonClass,
+                "disabled:cursor-not-allowed disabled:opacity-50",
+              )}
+            >
+              <span className="sr-only">Send WhatsApp confirmation</span>
+              <MessageCircle className="size-4" />
+            </button>
+          ) : null}
           <button type="button" onClick={onEdit} className={rowActionButtonClass}>
             <span className="sr-only">Edit booking</span>
             <PencilLine className="size-4" />
@@ -1434,6 +1505,22 @@ function BookingRowItem({
                 )
               : null}
           </div>
+        ) : (
+          <span className="size-8" aria-hidden="true" />
+        )}
+        {showWhatsApp ? (
+          <button
+            type="button"
+            onClick={onSendWhatsApp}
+            disabled={sendingWhatsApp}
+            className={cn(
+              rowActionButtonClass,
+              "disabled:cursor-not-allowed disabled:opacity-50",
+            )}
+          >
+            <span className="sr-only">Send WhatsApp confirmation</span>
+            <MessageCircle className="size-4" />
+          </button>
         ) : (
           <span className="size-8" aria-hidden="true" />
         )}

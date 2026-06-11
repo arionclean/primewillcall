@@ -54,6 +54,7 @@ src/
       dashboard/               KPIs, today's bookings, tours snapshot
         debug/                 "what the server sees" account debug page
       bookings/                bookings list (page.tsx server) + list.tsx (rich client)
+                               + actions.ts (WhatsApp confirmation server action)
       schedule/                new-booking form (page + form.tsx + actions.ts)
       admin/
         layout.tsx             any active staff allowed; sub-sections gate further
@@ -79,6 +80,7 @@ src/
     supabase/                  client (browser), server (RSC/actions), admin (service role),
                                database.types.ts (generated)
     dashboard/queries.ts       dashboard fetchers + shared formatters (cents, time, pax)
+    whatsapp/send.ts           server-only Twilio WhatsApp sender (never import client-side)
     utils.ts                   cn()
   middleware.ts                session refresh + auth redirect for app routes
 supabase/migrations/           timestamped SQL migrations (source of truth for schema)
@@ -128,6 +130,13 @@ src/app/_archive, src/components/_archive   legacy Bubble pages, kept as referen
   Display with `Intl.DateTimeFormat({ timeZone: "America/New_York" })`.
 - **Money**: integer cents in the DB. Format with `formatCents` in `lib/dashboard/queries.ts`.
 - **Google Places**: only through `/api/places/*`. The key never reaches the browser.
+- **WhatsApp**: each business sends from its own `businesses.whatsapp_number` under
+  Prime's single Twilio account (env `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN`,
+  server-only; `TWILIO_WHATSAPP_FROM` is the dev sandbox fallback). Sends go through
+  `sendBookingWhatsAppAction` (bookings server action) -> `lib/whatsapp/send.ts`, and
+  every attempt is logged to `whatsapp_messages`. Owner + manager can send; check_in
+  cannot. Business-initiated messages need a Meta-approved template in production;
+  the current free-form body works in the sandbox and inside 24h reply windows.
 - **Analytics / aggregation**: never fetch-all-and-sum-in-JS. Supabase caps a single
   read at **1000 rows**, so a naive month query silently truncates. Push the
   aggregation into a Postgres function (RPC), e.g. `dashboard_monthly_guests`, which

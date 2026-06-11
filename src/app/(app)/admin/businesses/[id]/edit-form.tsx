@@ -33,6 +33,7 @@ type EditBusinessFormProps = {
     id: string;
     name: string;
     phone: string | null;
+    whatsapp_number: string | null;
     logo_url: string | null;
   };
 };
@@ -138,6 +139,19 @@ export function EditBusinessForm({ business }: EditBusinessFormProps) {
               id="phone"
               name="phone"
               defaultValue={business.phone ?? ""}
+            />
+          </Field>
+
+          <Field
+            label="WhatsApp number"
+            htmlFor="whatsapp_number"
+            hint="The number this business sends WhatsApp messages from. It must be registered with the messaging provider first. Leave blank to turn sending off."
+            error={state.fieldErrors?.whatsapp_number}
+          >
+            <PhoneInput
+              id="whatsapp_number"
+              name="whatsapp_number"
+              defaultValue={business.whatsapp_number ?? ""}
             />
           </Field>
 

@@ -42,7 +42,9 @@ function pathFromPublicUrl(url: string | null, bucket: string): string | null {
 
 export type UpdateBusinessState = {
   error?: string;
-  fieldErrors?: Partial<Record<"name" | "phone" | "logo", string>>;
+  fieldErrors?: Partial<
+    Record<"name" | "phone" | "whatsapp_number" | "logo", string>
+  >;
   saved?: true;
 };
 
@@ -55,6 +57,8 @@ export async function updateBusinessAction(
 
   const name = String(formData.get("name") ?? "").trim();
   const phone = String(formData.get("phone") ?? "").trim() || null;
+  const whatsapp_number =
+    String(formData.get("whatsapp_number") ?? "").trim() || null;
   const removeLogo = formData.get("remove_logo") === "1";
   const logoEntry = formData.get("logo");
   const logoFile =
@@ -101,7 +105,7 @@ export async function updateBusinessAction(
     logo_url = null;
   }
 
-  const patch: BusinessUpdate = { name, phone };
+  const patch: BusinessUpdate = { name, phone, whatsapp_number };
   if (logo_url !== undefined) patch.logo_url = logo_url;
 
   const { error: updateErr } = await supabase

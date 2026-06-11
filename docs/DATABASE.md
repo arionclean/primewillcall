@@ -29,8 +29,11 @@ businesses ─┐
 ## Tables
 
 ### businesses
-`id uuid pk, name, slug, address?, phone?, timezone, logo_url?, created_at, updated_at`
+`id uuid pk, name, slug, address?, phone?, whatsapp_number?, timezone, logo_url?,
+created_at, updated_at`
 One row per business Prime operates. Logos live in the `business-logos` storage bucket.
+`whatsapp_number` (digits only) is the business's WhatsApp sender, registered under
+Prime's Twilio account; null disables sending for that business.
 
 ### staff
 `id uuid pk, user_id? (-> auth.users), business_id? (-> businesses), role enum,
@@ -85,6 +88,16 @@ unique (the bulk import also stored channel/payment placeholders like `Groupon` 
 ### audit_log
 `id bigint pk, occurred_at, actor_staff_id?, actor_kiosk_id?, entity, entity_id?,
 action, payload jsonb` — append-only audit trail.
+
+### whatsapp_messages
+`id uuid pk, business_id -> businesses, booking_id? -> bookings, customer_id? ->
+customers, to_phone, from_phone, body, status ('sent' | 'failed'), twilio_sid?,
+error?, sent_by_staff_id? -> staff, created_at`
+Immutable log of every WhatsApp send attempt (booking confirmations from the Bookings
+page). Written by the `sendBookingWhatsAppAction` server action as the signed-in user.
+Select: owner sees all, a business's staff see their own. Insert: owner +
+business_manager of the business (check_in cannot send). No update/delete policies on
+purpose.
 
 ### Legacy / unused
 `kiosks` and `kiosk_tours` remain from the original schema but nothing in the app reads

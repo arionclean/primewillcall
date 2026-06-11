@@ -198,6 +198,7 @@ export type Database = {
         Row: {
           business_id: string
           created_at: string
+          groupon_fee_cents: number | null
           id: string
           is_active: boolean
           legacy_product_id: string | null
@@ -208,6 +209,7 @@ export type Database = {
         Insert: {
           business_id: string
           created_at?: string
+          groupon_fee_cents?: number | null
           id?: string
           is_active?: boolean
           legacy_product_id?: string | null
@@ -218,6 +220,7 @@ export type Database = {
         Update: {
           business_id?: string
           created_at?: string
+          groupon_fee_cents?: number | null
           id?: string
           is_active?: boolean
           legacy_product_id?: string | null
@@ -254,6 +257,7 @@ export type Database = {
           slug: string
           timezone: string
           updated_at: string
+          whatsapp_number: string | null
         }
         Insert: {
           address?: string | null
@@ -266,6 +270,7 @@ export type Database = {
           slug: string
           timezone?: string
           updated_at?: string
+          whatsapp_number?: string | null
         }
         Update: {
           address?: string | null
@@ -278,6 +283,7 @@ export type Database = {
           slug?: string
           timezone?: string
           updated_at?: string
+          whatsapp_number?: string | null
         }
         Relationships: []
       }
@@ -734,6 +740,80 @@ export type Database = {
         }
         Relationships: []
       }
+      whatsapp_messages: {
+        Row: {
+          body: string
+          booking_id: string | null
+          business_id: string
+          created_at: string
+          customer_id: string | null
+          error: string | null
+          from_phone: string
+          id: string
+          sent_by_staff_id: string | null
+          status: string
+          to_phone: string
+          twilio_sid: string | null
+        }
+        Insert: {
+          body: string
+          booking_id?: string | null
+          business_id: string
+          created_at?: string
+          customer_id?: string | null
+          error?: string | null
+          from_phone: string
+          id?: string
+          sent_by_staff_id?: string | null
+          status: string
+          to_phone: string
+          twilio_sid?: string | null
+        }
+        Update: {
+          body?: string
+          booking_id?: string | null
+          business_id?: string
+          created_at?: string
+          customer_id?: string | null
+          error?: string | null
+          from_phone?: string
+          id?: string
+          sent_by_staff_id?: string | null
+          status?: string
+          to_phone?: string
+          twilio_sid?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "whatsapp_messages_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: false
+            referencedRelation: "bookings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "whatsapp_messages_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "whatsapp_messages_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "customers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "whatsapp_messages_sent_by_staff_id_fkey"
+            columns: ["sent_by_staff_id"]
+            isOneToOne: false
+            referencedRelation: "staff"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -777,6 +857,19 @@ export type Database = {
           checked_guests: number
           day: number
           guests: number
+        }[]
+      }
+      groupon_candidates: {
+        Args: never
+        Returns: {
+          aliases: string[]
+          business_id: string
+          business_name: string
+          business_tour_id: string
+          groupon_fee_cents: number
+          product_name: string
+          tour_id: string
+          tour_name: string
         }[]
       }
       ignore_email_match: {
