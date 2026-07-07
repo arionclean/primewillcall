@@ -13,9 +13,12 @@ import { AvailabilityBoard, type TourDay } from "./board";
  * Groupon page (/gp) for that date immediately. Existing bookings are not
  * affected.
  *
- * Owner sees every active tour. A business manager sees the tours assigned to
- * their business (under the business's own tour names). Closures apply to the
- * departure itself, so they affect every business sharing the tour.
+ * Only products accepting Groupon vouchers are listed (groupon_fee_cents set,
+ * managed at /admin/groupon), because /gp is the only surface closures affect.
+ * Owner sees every Groupon-enabled tour; a business manager sees their
+ * business's Groupon-enabled tours (under the business's own tour names).
+ * Closures apply to the departure itself, so they affect every business
+ * sharing the tour.
  */
 
 type TimeslotRow = {
@@ -71,22 +74,31 @@ export default async function AvailabilityPage({
   let tours: TourDay[] = [];
 
   if (staff.role === "owner") {
+    // Every master tour with at least one Groupon-enabled product, deduped
+    // (several businesses can enable the same tour), under the master name.
     const [{ data: rows }, { data: closures }] = await Promise.all([
       supabase
-        .from("tours")
+        .from("business_tours")
         .select(
-          "id, name, tour_timeslots(start_time, duration_minutes, sort_order, is_active)",
+          "tour_id, tours(id, name, is_active, tour_timeslots(start_time, duration_minutes, sort_order, is_active))",
         )
         .eq("is_active", true)
-        .order("name"),
+        .not("groupon_fee_cents", "is", null),
       closuresPromise,
     ]);
     const closedKeys = new Set(
       (closures ?? []).map((c) => `${c.tour_id}|${c.start_time.slice(0, 5)}`),
     );
-    tours = (rows ?? []).map((t) =>
-      buildTourDay(t.id, t.name, t.tour_timeslots, closedKeys),
-    );
+    const byTour = new Map<string, TourDay>();
+    for (const r of rows ?? []) {
+      const t = r.tours;
+      if (!t?.is_active || byTour.has(r.tour_id)) continue;
+      byTour.set(
+        r.tour_id,
+        buildTourDay(r.tour_id, t.name, t.tour_timeslots, closedKeys),
+      );
+    }
+    tours = [...byTour.values()].sort((a, b) => a.name.localeCompare(b.name));
   } else {
     // Business manager: RLS scopes business_tours to their business. Show the
     // business's own tour names, never the master catalog names.
@@ -97,6 +109,7 @@ export default async function AvailabilityPage({
           "name, tour_id, tours(id, is_active, tour_timeslots(start_time, duration_minutes, sort_order, is_active))",
         )
         .eq("is_active", true)
+        .not("groupon_fee_cents", "is", null)
         .order("name"),
       closuresPromise,
     ]);
@@ -117,7 +130,8 @@ export default async function AvailabilityPage({
         <p className="mt-1 text-sm text-muted-foreground">
           Open or close booking times for a specific day. Closed times stop
           showing on the public Groupon page right away. Bookings that already
-          exist are not changed.
+          exist are not changed. Only products accepting Groupon vouchers are
+          listed here.
         </p>
       </header>
 

@@ -190,9 +190,10 @@ RLS policy for every table are in [`docs/DATABASE.md`](docs/DATABASE.md).
   step is **stubbed** pending the Stripe phase. See
   [`docs/DATABASE.md`](docs/DATABASE.md) "Groupon convenience fee".
 - `/availability` (owner + business manager) opens/closes booking times per day via
-  `tour_slot_closures`; `/api/gp/slots` and `/api/gp/book` respect closures. The
-  internal `/schedule` booking form does NOT block closed times (staff can override);
-  wire that in if the business asks for it.
+  `tour_slot_closures`; `/api/gp/slots` and `/api/gp/book` respect closures. It lists
+  only Groupon-enabled products (`groupon_fee_cents` set), since /gp is the only
+  surface closures affect. The internal `/schedule` booking form does NOT block closed
+  times (staff can override); wire that in if the business asks for it.
 - `/analytics` is built, organized as in-page tabs (`analytics-tabs.tsx`, client state,
   both panels stay mounted so their filters survive tab switches):
   - **Sources & products** (`analytics-view.tsx`, RLS-scoped via the

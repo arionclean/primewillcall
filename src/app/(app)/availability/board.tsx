@@ -165,7 +165,8 @@ export function AvailabilityBoard({
       {tours.length === 0 ? (
         <Card>
           <CardContent className="text-sm text-muted-foreground">
-            No active tours to manage yet.
+            No products are accepting Groupon vouchers yet. Turn Groupon on for
+            a product first, then manage its times here.
           </CardContent>
         </Card>
       ) : (

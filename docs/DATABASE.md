@@ -52,8 +52,8 @@ is_active, created_at, updated_at` — unique `(tour_id, start_time)`.
 created_by? (-> staff), created_at` — unique `(tour_id, closed_on, start_time)`.
 A row means "this departure is closed on this date" (weather, charter, sold out
 offline). Open is the default: closing inserts, reopening deletes. Managed on the
-`/availability` page; read by the public `/api/gp/*` endpoints so closed times
-disappear from the Groupon page. Keyed by `start_time` (not timeslot id) on purpose:
+`/availability` page (which lists only Groupon-enabled products); read by the public
+`/api/gp/*` endpoints so closed times disappear from the Groupon page. Keyed by `start_time` (not timeslot id) on purpose:
 the tour editor replaces timeslot rows wholesale and closures must survive that.
 Existing bookings are not affected by a closure.
 
