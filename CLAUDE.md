@@ -224,8 +224,9 @@ RLS policy for every table are in [`docs/DATABASE.md`](docs/DATABASE.md).
   `bookingConfirmation_id`). The legacy page's upsell section is intentionally NOT
   built yet (waits on Stripe). See "public_token" in
   [`docs/DATABASE.md`](docs/DATABASE.md).
-- `kiosks` / `kiosk_tours` tables still exist in the DB but are unused by the app
-  (legacy from the original schema). Slated for removal once nothing references them.
+- `kiosk_tours` still exists in the DB but is unused (legacy). Slated for removal. `kiosks`
+  is now in use: it maps each PrimeKiosk tablet to a business + Stripe Connect account for the
+  Kiosk POS (see below).
 - **Payments (Stripe)** are partially built (Supabase-native replication of the live Xano
   Connect model; Xano is never written to). Model: Stripe Connect **direct charges** on each
   business's connected account with a platform `application_fee` (Prime's cut). Built:
@@ -241,5 +242,13 @@ RLS policy for every table are in [`docs/DATABASE.md`](docs/DATABASE.md).
   (Prime's PLATFORM key), `STRIPE_WEBHOOK_SECRET`, `STRIPE_WEBHOOK_SECRET_CONNECTED`,
   `STRIPE_PLATFORM_FEE_BPS`, `NEXT_PUBLIC_APP_URL`. See `docs/DATABASE.md` "Payments (Stripe)".
   **Still to do**: internal `/schedule` payments + send-a-payment-link, refunds UI/action,
-  the transactions dashboard, and Stripe Terminal (the PrimeKiosk app). `customers` still
-  has `stripe_customer_id` as a placeholder for saved-customer flows.
+  and the transactions dashboard. `customers` still has `stripe_customer_id` as a placeholder
+  for saved-customer flows.
+- **Kiosk POS (Stripe Terminal)** is built server-side: migration `20260709130000_kiosk_pos.sql`
+  (`kiosks` mapping columns + `cash_sales` table), `src/lib/kiosk/resolve.ts`, and the Terminal
+  routes `/api/kiosk/connection-token` + `/api/kiosk/payment-intent` (Supabase-native ports of
+  Xano's `connection-token_v6` / `payment-intent_v2`; direct `card_present` charge + platform
+  fee; charge auto-records to `stripe_transactions` with `source='kiosk'`). Only
+  `kiosk4 -> Miami Skyline` is seeded. **Last step (not done, by request)**: wire the PrimeKiosk
+  tablet to these routes (central config + a `xano`/`dual`/`supabase` flag) and create real
+  Terminal Locations under each charged account. See `docs/DATABASE.md` "Kiosk POS".

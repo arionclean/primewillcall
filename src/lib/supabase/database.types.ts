@@ -323,6 +323,73 @@ export type Database = {
         }
         Relationships: []
       }
+      cash_sales: {
+        Row: {
+          amount_cents: number
+          booking_id: string | null
+          booking_ref: string | null
+          business_id: string
+          created_at: string
+          id: string
+          kiosk_id: string | null
+          kiosk_slug: string | null
+          product: string | null
+          source: string
+          status: string
+          type: string
+        }
+        Insert: {
+          amount_cents?: number
+          booking_id?: string | null
+          booking_ref?: string | null
+          business_id: string
+          created_at?: string
+          id?: string
+          kiosk_id?: string | null
+          kiosk_slug?: string | null
+          product?: string | null
+          source?: string
+          status?: string
+          type?: string
+        }
+        Update: {
+          amount_cents?: number
+          booking_id?: string | null
+          booking_ref?: string | null
+          business_id?: string
+          created_at?: string
+          id?: string
+          kiosk_id?: string | null
+          kiosk_slug?: string | null
+          product?: string | null
+          source?: string
+          status?: string
+          type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cash_sales_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: false
+            referencedRelation: "bookings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cash_sales_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cash_sales_kiosk_id_fkey"
+            columns: ["kiosk_id"]
+            isOneToOne: false
+            referencedRelation: "kiosks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       customers: {
         Row: {
           business_id: string
@@ -488,36 +555,59 @@ export type Database = {
       }
       kiosks: {
         Row: {
+          business_id: string | null
           created_at: string
           id: string
           last_seen_at: string | null
           name: string
           pairing_code: string
           revoked_at: string | null
+          simulated: boolean
+          slug: string | null
           status: Database["public"]["Enums"]["kiosk_status"]
+          stripe_account_id: string | null
+          terminal_location_id: string | null
           updated_at: string
         }
         Insert: {
+          business_id?: string | null
           created_at?: string
           id?: string
           last_seen_at?: string | null
           name: string
           pairing_code: string
           revoked_at?: string | null
+          simulated?: boolean
+          slug?: string | null
           status?: Database["public"]["Enums"]["kiosk_status"]
+          stripe_account_id?: string | null
+          terminal_location_id?: string | null
           updated_at?: string
         }
         Update: {
+          business_id?: string | null
           created_at?: string
           id?: string
           last_seen_at?: string | null
           name?: string
           pairing_code?: string
           revoked_at?: string | null
+          simulated?: boolean
+          slug?: string | null
           status?: Database["public"]["Enums"]["kiosk_status"]
+          stripe_account_id?: string | null
+          terminal_location_id?: string | null
           updated_at?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "kiosks_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       messaging_rules: {
         Row: {

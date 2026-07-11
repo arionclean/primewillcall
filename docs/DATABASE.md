@@ -116,8 +116,9 @@ unique (the bulk import also stored channel/payment placeholders like `Groupon` 
 action, payload jsonb` — append-only audit trail.
 
 ### Legacy / unused
-`kiosks` and `kiosk_tours` remain from the original schema but nothing in the app reads
-them. Slated for removal once confirmed dead. Do not build on them.
+`kiosk_tours` remains from the original schema but nothing in the app reads it. Slated for
+removal once confirmed dead. Do not build on it. (`kiosks` is now used: it maps each
+PrimeKiosk tablet to a business + Stripe Connect account. See "Kiosk POS (Stripe Terminal)".)
 
 ## OTA email connector
 
@@ -248,8 +249,9 @@ with the service role, which bypasses RLS). `stripe_events`: RLS on, no policies
   gains `paid_at`; the existing `stripe_payment_intent_id` is set on payment.
 
 ### Out of scope (follow-ups; schema already laid)
-Internal `/schedule` payments + send-a-payment-link, the refunds UI/action, the transactions
-dashboard, and Stripe Terminal (that belongs to the separate PrimeKiosk app).
+Internal `/schedule` payments + send-a-payment-link, the refunds UI/action, and the
+transactions dashboard. Kiosk Stripe Terminal is now built server-side (see "Kiosk POS"
+below); wiring the PrimeKiosk tablet to it is the last migration step.
 
 ### Marking a voucher redeemed
 The owner still redeems each voucher on Groupon's own platform (the photo/code the
@@ -258,6 +260,45 @@ guest uploaded is kept in the booking's `notes`). Once done, they record it here
 bookings list shows an owner-only "Redeem" / "Redeemed" toggle on `source_channel =
 'groupon'` rows. Independent of check-in and payment status; no RLS change (owner
 already has full booking access).
+
+## Kiosk POS (Stripe Terminal)
+
+Supabase-native replication of the live Xano kiosk flow (Xano endpoints `connection-token_v6`
++ `payment-intent_v2`), so the PrimeKiosk tablet can migrate off Xano. The tablet does **card**
+sales (Stripe Terminal) and **cash** sales. Builds on "Payments (Stripe)": a Terminal charge is
+just a Connect **direct charge**, so the webhook already records it into `stripe_transactions`
+(`source='kiosk'`) with no extra table.
+
+### Tables
+- `kiosks` — one row per physical tablet. New columns: `business_id?` (owning business),
+  `slug` (the `kiosk` tag the tablet sends, its login username in the legacy app; unique),
+  `stripe_account_id?` (per-kiosk Connect-account override), `terminal_location_id?`
+  (`tml_...`, returned to scope readers), `simulated`. The connected account a kiosk charges =
+  `kiosks.stripe_account_id` if set, else its business's `businesses.stripe_account_id`.
+- `cash_sales` — the tablet's cash ledger (mirrors Xano `cash_sales`, but `amount_cents` is an
+  integer, not Xano's text): `business_id`, `kiosk_id?`, `booking_id?` + `booking_ref` (raw id
+  the tablet sends until it sends Supabase uuids), `amount_cents`, `type`, `product`, `status`,
+  `source` (default `kiosk`), `kiosk_slug`, `created_at`. RLS: SELECT for owner (all) +
+  business_manager / check_in (own business). Writes go through the service role (no write
+  policy), like the Stripe ledger.
+
+### Routes (Next.js, server-side; reuse `src/lib/stripe/server.ts`)
+- `POST /api/kiosk/connection-token` — body `{ kiosk }`. Resolves the connected account from
+  the kiosk (service role), creates a Terminal connection token on it. Returns
+  `{ secret, location, account, simulated }` (Xano's shape).
+- `POST /api/kiosk/payment-intent` — body `{ kiosk, amount, application_fee_amount?,
+  booking_id?, idempotency_key? }`. Creates a `card_present` PaymentIntent as a direct charge on
+  the account with the platform application fee (global rate, override honored), metadata
+  `source=kiosk` + `booking_id` + `business_id`. Returns `{ payment_intent (= client_secret),
+  id, account, amount, application_fee_amount }`. The charge records itself via the webhook.
+
+Account resolution lives in `src/lib/kiosk/resolve.ts` (shared by both routes).
+
+### Open before go-live
+Only `kiosk4 -> Miami Skyline Cruises` is seeded (from Xano's mapping). Remaining kiosk ->
+business assignments, and a real Terminal **Location** (`tml_...`) under each charged account
+(readers register to a Location), are confirmed when the tablet is wired up (the last step).
+A cash-sale write/read route and the tablet re-point are intentionally not built yet.
 
 ## Access control (RLS)
 
