@@ -77,13 +77,19 @@ stripe_customer_id?, notes?, created_at, updated_at`
 status enum, total_cents, currency, pax_adult, pax_child, pax_infant,
 tour_pax_breakdown jsonb, notes?, stripe_payment_intent_id?, created_by_staff_id?,
 checked_in_at?, checked_in_by_staff_id?, source_channel?, groupon_redeemed_at?,
-created_at, updated_at`
+groupon_voucher_urls (text[]), peek (bool), created_at, updated_at`
 `status` is the payment lifecycle the app exposes: `confirmed` (normal, shown with
 no tag), `pending` (shown as "Waiting for payment"), and `cancelled`. Bookings created
 from `/schedule` start as `confirmed`. The enum (`booking_status`) also contains the
 legacy values `checked_in` and `completed`; the app no longer writes them. Check-in is
 tracked independently of status via `checked_in_at` (set/cleared by the check-in
 toggle and the check-in API), so a guest can be checked in regardless of payment status.
+
+`peek` (boolean, default false) is a staff shortlist marker carried over from the legacy
+Bubble/Xano app: any role toggles it from the bookings list ("Peek" / "In Peek" flag
+button) to flag bookings worth watching. It rides on the existing row policies (check-in
+can update bookings on assigned tours), so no separate RLS. The legacy values were not
+carried into the new schema; the column starts false and can be backfilled from Xano.
 
 `public_token` (UNIQUE, NOT NULL, default `generate_booking_token()`) identifies a
 booking on the public booking page (`/booking/<token>`, no auth). Native bookings
@@ -188,15 +194,20 @@ currently stubbed (the booking is created, the charge is not).
   that date), creates the customer
   (`legacy_source = 'groupon'`) and a `pending` booking (`source_channel = 'groupon'`,
   `legacy_reference = <voucher code>`, `total_cents = fee × passengers`, the fee as a
-  `tour_pax_breakdown` line). Stripe is stubbed.
+  `tour_pax_breakdown` line). **Every** uploaded voucher photo URL (from the
+  `gp-vouchers` bucket) is stored in `bookings.groupon_voucher_urls` (text[]); the
+  client sends the whole `imageUrls` array (legacy single `imageUrl` still accepted),
+  and the route keeps only real `http(s)` URLs. Stripe is stubbed.
 
 ### Marking a voucher redeemed
-The owner still redeems each voucher on Groupon's own platform (the photo/code the
-guest uploaded is kept in the booking's `notes`). Once done, they record it here via
+The owner redeems each voucher on Groupon's own platform, then records it here via
 `bookings.groupon_redeemed_at` (nullable timestamp, mirrors `checked_in_at`): the
 bookings list shows an owner-only "Redeem" / "Redeemed" toggle on `source_channel =
-'groupon'` rows. Independent of check-in and payment status; no RLS change (owner
-already has full booking access).
+'groupon'` rows. To read the voucher while redeeming, every Groupon row with photos
+shows a "Voucher" button that opens the `groupon_voucher_urls` images as thumbnails
+(each links to the full size); it falls back to any URL found in `notes` for older
+bookings. Independent of check-in and payment status; no RLS change (owner already has
+full booking access).
 
 ## Access control (RLS)
 

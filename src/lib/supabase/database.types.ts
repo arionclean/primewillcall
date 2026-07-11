@@ -74,6 +74,7 @@ export type Database = {
           customer_id: string
           ends_at: string
           groupon_redeemed_at: string | null
+          groupon_voucher_urls: string[]
           id: string
           legacy_id: string | null
           legacy_reference: string | null
@@ -81,6 +82,7 @@ export type Database = {
           pax_adult: number
           pax_child: number
           pax_infant: number
+          peek: boolean
           public_token: string
           source_channel: string | null
           starts_at: string
@@ -101,6 +103,7 @@ export type Database = {
           customer_id: string
           ends_at: string
           groupon_redeemed_at?: string | null
+          groupon_voucher_urls?: string[]
           id?: string
           legacy_id?: string | null
           legacy_reference?: string | null
@@ -108,6 +111,7 @@ export type Database = {
           pax_adult?: number
           pax_child?: number
           pax_infant?: number
+          peek?: boolean
           public_token?: string
           source_channel?: string | null
           starts_at: string
@@ -128,6 +132,7 @@ export type Database = {
           customer_id?: string
           ends_at?: string
           groupon_redeemed_at?: string | null
+          groupon_voucher_urls?: string[]
           id?: string
           legacy_id?: string | null
           legacy_reference?: string | null
@@ -135,6 +140,7 @@ export type Database = {
           pax_adult?: number
           pax_child?: number
           pax_infant?: number
+          peek?: boolean
           public_token?: string
           source_channel?: string | null
           starts_at?: string

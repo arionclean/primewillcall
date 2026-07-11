@@ -247,7 +247,7 @@ export function GrouponFlow() {
           slotStart: slotValue,
           passengers: match.passengers,
           voucherCodes: match.voucherCodes,
-          imageUrl: gallery[gallery.length - 1] ?? null,
+          imageUrls: gallery,
         }),
       });
       const json = (await res.json()) as { ok?: boolean; totalCents?: number; message?: string };

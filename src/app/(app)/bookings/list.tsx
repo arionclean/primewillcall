@@ -20,7 +20,9 @@ import {
   Eye,
   EyeOff,
   Filter,
+  Flag,
   Ghost,
+  Image as ImageIcon,
   PencilLine,
   StickyNote,
   Ticket,
@@ -69,8 +71,10 @@ const BOOKING_SELECT = `
   business_tour_id,
   customer_id,
   checked_in_at,
+  peek,
   source_channel,
   groupon_redeemed_at,
+  groupon_voucher_urls,
   pax_adult,
   pax_child,
   pax_infant,
@@ -146,8 +150,10 @@ export type BookingRow = {
   business_tour_id: string;
   customer_id: string | null;
   checked_in_at: string | null;
+  peek: boolean;
   source_channel: string | null;
   groupon_redeemed_at: string | null;
+  groupon_voucher_urls: string[] | null;
   pax_adult: number;
   pax_child: number;
   pax_infant: number;
@@ -863,6 +869,32 @@ export function BookingsList({
     [],
   );
 
+  const handleTogglePeek = useCallback(async (booking: BookingRow) => {
+    // "Peek" is a staff shortlist marker. Optimistic toggle of bookings.peek.
+    const nextPeek = !booking.peek;
+    setBusyId(booking.id);
+    setErrorMsg(null);
+    setBookings((current) =>
+      current.map((b) => (b.id === booking.id ? { ...b, peek: nextPeek } : b)),
+    );
+
+    const supabase = getSupabaseBrowserClient();
+    const { error } = await supabase
+      .from("bookings")
+      .update({ peek: nextPeek })
+      .eq("id", booking.id);
+
+    if (error) {
+      setBookings((current) =>
+        current.map((b) =>
+          b.id === booking.id ? { ...b, peek: booking.peek } : b,
+        ),
+      );
+      setErrorMsg(`Unable to update Peek: ${error.message}`);
+    }
+    setBusyId(null);
+  }, []);
+
   // ── Note popover placement (ported) ────────────────────────────────────────
 
   const updateNotePlacement = useCallback((trigger: HTMLElement | null) => {
@@ -1041,6 +1073,7 @@ export function BookingsList({
                       onCopyField={handleCopyField}
                       onToggleCheckIn={() => void handleToggleCheckIn(booking)}
                       onToggleRedeem={() => void handleToggleRedeem(booking)}
+                      onTogglePeek={() => void handleTogglePeek(booking)}
                       onEdit={() => setEditBooking(booking)}
                       noteOpen={openNoteBookingId === booking.id}
                       noteLayout={
@@ -1198,6 +1231,7 @@ function BookingRowItem({
   onCopyField,
   onToggleCheckIn,
   onToggleRedeem,
+  onTogglePeek,
   onEdit,
   businessName,
   color,
@@ -1216,6 +1250,7 @@ function BookingRowItem({
   onCopyField: (key: string, value: string, errorMessage: string) => void;
   onToggleCheckIn: () => void;
   onToggleRedeem: () => void;
+  onTogglePeek: () => void;
   onEdit: () => void;
   businessName: string;
   color: string | null;
@@ -1246,6 +1281,7 @@ function BookingRowItem({
 
   const cancelled = booking.status === "cancelled";
   const checkedIn = booking.checked_in_at != null;
+  const peeked = booking.peek;
   // Groupon vouchers are redeemed by the owner on Groupon's platform, then
   // marked here. The toggle is owner-only (they own the Groupon relationship).
   const canRedeem = role === "owner" && booking.source_channel === "groupon";
@@ -1253,6 +1289,10 @@ function BookingRowItem({
   const badge = statusBadge(booking.status);
   const paxBreakdown = describePax(booking);
   const note = booking.notes?.trim() ?? "";
+  // Voucher photos uploaded on /gp. New bookings carry them in the dedicated
+  // column; older ones stored the URL inline in the note, so fall back to that.
+  const voucherUrls =
+    booking.source_channel === "groupon" ? voucherUrlsFor(booking) : [];
 
   const totalPax = booking.pax_adult + booking.pax_child + booking.pax_infant;
   const tint = tourTint(color);
@@ -1299,6 +1339,7 @@ function BookingRowItem({
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2 pt-0.5">
+          {voucherUrls.length > 0 ? <VoucherViewer urls={voucherUrls} /> : null}
           {canRedeem ? (
             <GrouponRedeemButton
               redeemed={redeemed}
@@ -1314,6 +1355,7 @@ function BookingRowItem({
             aria-label="Toggle check-in"
             className="size-5 accent-fuchsia-600 disabled:cursor-not-allowed disabled:opacity-50"
           />
+          <PeekButton peeked={peeked} busy={busy} onToggle={onTogglePeek} />
           <button type="button" onClick={onEdit} className={rowActionButtonClass}>
             <span className="sr-only">Edit booking</span>
             <PencilLine className="size-4" />
@@ -1438,6 +1480,8 @@ function BookingRowItem({
 
       {/* Actions */}
       <div className="flex items-center justify-end gap-2">
+        <PeekButton peeked={peeked} busy={busy} onToggle={onTogglePeek} />
+        {voucherUrls.length > 0 ? <VoucherViewer urls={voucherUrls} /> : null}
         {canRedeem ? (
           <GrouponRedeemButton
             redeemed={redeemed}
@@ -1567,6 +1611,168 @@ function GrouponRedeemButton({
       )}
       <span>{redeemed ? "Redeemed" : "Redeem"}</span>
     </button>
+  );
+}
+
+/**
+ * "Peek" toggle (legacy staff shortlist marker). Shown on every booking for every
+ * role, so desk staff can flag bookings to keep an eye on. Ghost until marked,
+ * then solid yellow. Toggles `bookings.peek`.
+ */
+function PeekButton({
+  peeked,
+  busy,
+  onToggle,
+}: {
+  peeked: boolean;
+  busy: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      disabled={busy}
+      aria-pressed={peeked}
+      title={peeked ? "In Peek. Click to remove." : "Add to Peek."}
+      className={cn(
+        "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
+        peeked
+          ? "border-yellow-300 bg-yellow-200 text-yellow-950 hover:bg-yellow-300"
+          : "border-transparent text-muted-foreground hover:bg-muted",
+      )}
+    >
+      <Flag className={cn("size-4", peeked ? "fill-current" : "")} />
+      <span>{peeked ? "In Peek" : "Peek"}</span>
+    </button>
+  );
+}
+
+/**
+ * Voucher photo URLs for a booking: the dedicated `groupon_voucher_urls` column
+ * (new /gp bookings), else any http(s) URL parsed out of the note (older bookings
+ * that stored the single voucher link inline).
+ */
+function voucherUrlsFor(booking: BookingRow): string[] {
+  const fromColumn = (booking.groupon_voucher_urls ?? []).filter((u) =>
+    /^https?:\/\//i.test(u),
+  );
+  if (fromColumn.length > 0) return fromColumn;
+  return booking.notes?.match(/https?:\/\/\S+/g) ?? [];
+}
+
+/**
+ * Compact "view voucher" control for Groupon bookings. Shows a small image
+ * button (with a count when there is more than one photo) that opens a popover
+ * of thumbnails; each opens the full-size photo in a new tab so the owner can
+ * read the voucher while redeeming it on Groupon.
+ */
+function VoucherViewer({ urls }: { urls: string[] }) {
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const [layout, setLayout] = useState<{
+    left: number;
+    top: number;
+    placement: "top" | "bottom";
+  } | null>(null);
+
+  const place = useCallback(() => {
+    const el = triggerRef.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const width = 260;
+    const pad = 12;
+    const left = Math.min(
+      Math.max(r.right - width, pad),
+      window.innerWidth - width - pad,
+    );
+    const spaceBelow = window.innerHeight - r.bottom;
+    const placement = spaceBelow < 260 && r.top > spaceBelow ? "top" : "bottom";
+    setLayout({
+      left,
+      top: placement === "top" ? r.top - 8 : r.bottom + 8,
+      placement,
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    place();
+    const onDown = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (
+        !triggerRef.current?.contains(target) &&
+        !panelRef.current?.contains(target)
+      ) {
+        setOpen(false);
+      }
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    const onMove = () => place();
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    window.addEventListener("resize", onMove);
+    window.addEventListener("scroll", onMove, true);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", onMove);
+      window.removeEventListener("scroll", onMove, true);
+    };
+  }, [open, place]);
+
+  return (
+    <div className="relative">
+      <button
+        ref={triggerRef}
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        title={`View voucher photo${urls.length > 1 ? "s" : ""}`}
+        className={cn(
+          "inline-flex h-8 shrink-0 items-center gap-1 rounded-md border px-2 text-xs font-medium text-indigo-600 transition hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+          open ? "border-indigo-200 bg-indigo-50" : "border-transparent",
+        )}
+      >
+        <ImageIcon className="size-4" />
+        <span>Voucher{urls.length > 1 ? ` (${urls.length})` : ""}</span>
+      </button>
+      {open && layout && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              ref={panelRef}
+              className={cn(
+                "fixed z-[90] w-[260px] rounded-xl border bg-card p-2 shadow-2xl animate-in fade-in zoom-in-95 duration-150",
+                layout.placement === "top" ? "-translate-y-full" : "",
+              )}
+              style={{ left: layout.left, top: layout.top }}
+            >
+              <div className="grid grid-cols-2 gap-2">
+                {urls.map((url, index) => (
+                  <a
+                    key={`${url}:${index}`}
+                    href={url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="group relative block overflow-hidden rounded-md border bg-muted"
+                    title="Open full size"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={url}
+                      alt={`Voucher ${index + 1}`}
+                      className="h-24 w-full object-cover transition group-hover:opacity-90"
+                    />
+                  </a>
+                ))}
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
+    </div>
   );
 }
 

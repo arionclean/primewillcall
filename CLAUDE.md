@@ -39,7 +39,8 @@ Realtime). Supabase project id: `qbnizuhozzwkiitfkjee`.
 - `business_manager` — belongs to one business (`staff.business_id`). Manages that
   business's bookings, customers, and its own copy of each assigned tour (name + prices).
 - `check_in` — desk staff for one business. Sees bookings on assigned tours and checks
-  guests in from the Bookings page (inline check-in checkbox). Lands on `/dashboard`.
+  guests in from the Bookings page (inline check-in checkbox). Can also flag bookings
+  with the "Peek" flag (staff shortlist marker, `bookings.peek`). Lands on `/dashboard`.
 
 A Postgres trigger links `auth.users` to a `staff` row by email on sign-up. The
 `current_staff()` SECURITY DEFINER function returns `(staff_id, role, business_id)` and
@@ -188,9 +189,11 @@ RLS policy for every table are in [`docs/DATABASE.md`](docs/DATABASE.md).
   `gp-voucher-vision` edge function (port of Xano vision_v3: Google OCR -> Groq fallback
   -> deterministic alias match -> Groq extraction); its keys (`GOOGLE_API_KEY`,
   `GROQ_API_KEY`, optional `OPENAI_API_KEY`) are Supabase function secrets. The checkout
-  step is **stubbed** pending the Stripe phase. The owner redeems each voucher on
-  Groupon's own platform, then marks it here with the owner-only "Redeem" / "Redeemed"
-  toggle on Groupon rows in the bookings list (`bookings.groupon_redeemed_at`). See
+  step is **stubbed** pending the Stripe phase. Every uploaded voucher photo is stored
+  on the booking (`bookings.groupon_voucher_urls` text[]); the bookings list shows a
+  "Voucher" thumbnail popover to read them. The owner redeems each voucher on Groupon's
+  own platform, then marks it here with the owner-only "Redeem" / "Redeemed" toggle on
+  Groupon rows (`bookings.groupon_redeemed_at`). See
   [`docs/DATABASE.md`](docs/DATABASE.md) "Groupon convenience fee".
 - `/availability` (owner + business manager) opens/closes booking times per day via
   `tour_slot_closures`; `/api/gp/slots` and `/api/gp/book` respect closures. The

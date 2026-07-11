@@ -41,7 +41,8 @@ type Body = {
   passengers?: number;
   voucherCodes?: string[];
   voucherCode?: string | null; // legacy single-code shape, still accepted
-  imageUrl?: string | null;
+  imageUrls?: string[]; // every uploaded voucher photo
+  imageUrl?: string | null; // legacy single-image shape, still accepted
 };
 
 export async function POST(req: Request) {
@@ -75,7 +76,18 @@ export async function POST(req: Request) {
   )
     .map((c) => String(c ?? "").trim())
     .filter(Boolean);
-  const imageUrl = String(body.imageUrl ?? "").trim() || null;
+  // Collect every uploaded voucher photo (new array shape + legacy single).
+  // Keep only real public URLs (drop any blob: previews) and de-dupe.
+  const voucherImageUrls = Array.from(
+    new Set(
+      [
+        ...(Array.isArray(body.imageUrls) ? body.imageUrls : []),
+        body.imageUrl ?? "",
+      ]
+        .map((u) => String(u ?? "").trim())
+        .filter((u) => /^https?:\/\//i.test(u)),
+    ),
+  );
 
   if (!businessTourId || !customerName) {
     return NextResponse.json(
@@ -166,12 +178,12 @@ export async function POST(req: Request) {
     );
   }
 
-  // Pending booking on the groupon channel.
+  // Pending booking on the groupon channel. Voucher photos ride on the
+  // dedicated groupon_voucher_urls column, not the note.
   const noteParts = ["Groupon redemption"];
   if (voucherCodes.length) {
     noteParts.push(`code${voucherCodes.length > 1 ? "s" : ""} ${voucherCodes.join(", ")}`);
   }
-  if (imageUrl) noteParts.push(`voucher ${imageUrl}`);
 
   const { data: booking, error: bookErr } = await admin
     .from("bookings")
@@ -191,6 +203,7 @@ export async function POST(req: Request) {
       source_channel: "groupon",
       legacy_reference: voucherCodes.join(", ") || null,
       notes: noteParts.join(" · "),
+      groupon_voucher_urls: voucherImageUrls,
     })
     .select("id")
     .single();
