@@ -257,9 +257,11 @@ RLS policy for every table are in [`docs/DATABASE.md`](docs/DATABASE.md).
   per-business Connect Express onboarding on `/admin/businesses/[id]` (create account,
   onboarding link, Express dashboard login, refresh status, owner-only "link existing
   `acct_...`"); a single global platform fee (`STRIPE_PLATFORM_FEE_BPS`, default 25 bps =
-  0.25%, the Connect fee passed through); a single webhook at `/api/stripe/webhook` (official
-  signature verify, `stripe_events` idempotency, handles checkout/payment_intent/charge/
-  dispute/`account.updated`); the ledger tables `stripe_transactions` / `stripe_refunds` /
+  0.25%, the Connect fee passed through); a single webhook, ported to the Supabase Edge Function
+  `stripe-webhook` (async signature verify, `stripe_events` idempotency, handles
+  checkout/payment_intent/charge/dispute/`account.updated`; the Vercel `/api/stripe/webhook`
+  route is kept as a fallback until Stripe points only at Supabase); the ledger tables
+  `stripe_transactions` / `stripe_refunds` /
   `stripe_events`; and the public `/gp` Groupon checkout now creates a real Checkout Session
   (with a graceful manual-collection fallback when a business is not yet onboarded). Shared
   client + fee helpers in `src/lib/stripe/server.ts`. Requires env `STRIPE_SECRET_KEY`

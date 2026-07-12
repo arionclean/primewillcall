@@ -41,3 +41,6 @@ yarn-error.log*
 next-env.d.ts
 dbo-bookings-*.csv
 /tmp/pwc_import*.log
+
+# Supabase CLI temp artifacts
+supabase/.temp/

@@ -252,12 +252,15 @@ role. `stripe_events`: RLS on, no policies (service-role only).
   `account.updated` keeps the status flags in sync. The platform fee is a single global rate
   (`STRIPE_PLATFORM_FEE_BPS`, default 25 bps = 0.25%), applied as the application fee on
   every direct charge.
-- **Webhook** (`/api/stripe/webhook`, Next.js route, `nodejs` runtime): one endpoint for
-  both platform and Connect deliveries (two dashboard endpoints, two signing secrets:
-  `STRIPE_WEBHOOK_SECRET` + `STRIPE_WEBHOOK_SECRET_CONNECTED`). Uses the official
-  `constructEvent` verifier. Handles `checkout.session.completed` / `payment_intent.succeeded`
-  (flip booking to `confirmed`, set `paid_at` + `stripe_payment_intent_id`), `charge.*`
-  (upsert the ledger), `charge.dispute.*`, and `account.updated`.
+- **Webhook** (Supabase Edge Function `stripe-webhook`; JWT off so Stripe reaches it with no
+  Supabase token, its signature is the auth): one endpoint for both platform and Connect
+  deliveries (two dashboard endpoints, two signing secrets: `STRIPE_WEBHOOK_SECRET` +
+  `STRIPE_WEBHOOK_SECRET_CONNECTED` as function secrets). Uses the SDK's async verifier
+  (`constructEventAsync` + SubtleCrypto, required in Deno). Handles
+  `checkout.session.completed` / `payment_intent.succeeded` (flip booking to `confirmed`, set
+  `paid_at` + `stripe_payment_intent_id`), `charge.*` (upsert the ledger), `charge.dispute.*`,
+  and `account.updated`. Ported from the Vercel `/api/stripe/webhook` route (kept in the repo
+  as a fallback until Stripe points only at the Supabase endpoint, then removable).
 - **Booking link**: every charge carries `metadata.booking_id` + `metadata.source` (set on
   both the session and `payment_intent_data` so the CHARGE carries it). The webhook resolves
   `booking_id` and `business_id` (via `connected_account_id`) into the ledger row. `bookings`
