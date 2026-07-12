@@ -71,7 +71,6 @@ src/
       auth/signout/            POST sign out
       bookings/[id]/check-in/  POST mark checked in
       bookings/[id]/payment-link/  POST mint a Stripe Checkout link for a booking
-      kiosk/                   Stripe Terminal: connection-token + payment-intent (PrimeKiosk)
       stripe/webhook/          POST Stripe webhook (platform + Connect events)
       places/autocomplete/     Google Places proxy (keeps key server-side)
       places/details/          Google Place details proxy
@@ -237,17 +236,21 @@ RLS policy for every table are in [`docs/DATABASE.md`](docs/DATABASE.md).
   `bookingConfirmation_id`). The legacy page's upsell section is intentionally NOT
   built yet (waits on Stripe). See "public_token" in
   [`docs/DATABASE.md`](docs/DATABASE.md).
-- **Kiosk POS (Stripe Terminal)** is built: the PrimeKiosk tablet's card + cash sales,
-  Supabase-native replacement for the Xano `connection-token_v6` / `payment-intent_v2`
-  endpoints. `POST /api/kiosk/connection-token` (Terminal connection token) and
-  `POST /api/kiosk/payment-intent` (card_present DIRECT charge with the platform fee) both
-  resolve the connected account server-side from the tablet's `kiosk` tag via
-  `kiosks.slug` (`src/lib/kiosk/resolve.ts`), so a caller can never choose which account
-  to charge. Card sales record into `stripe_transactions` (source=`kiosk`) through the
-  webhook; cash sales write `cash_sales`. Migration `kiosk_pos` adds the `kiosks`
-  connect/terminal columns + `cash_sales`. Still needs go-live config (real Terminal
-  Locations + kiosk->business mappings) and the tablet pointed here. `kiosk_tours` remains
-  legacy/unused.
+- **Kiosk POS (Stripe Terminal)** is built as **Supabase Edge Functions** (not Vercel), so
+  the always-on POS traffic never depends on the web app: `supabase/functions/kiosk-connection-token`
+  and `supabase/functions/kiosk-payment-intent`, Supabase-native replacements for the Xano
+  `connection-token_v6` / `payment-intent_v2` endpoints (`card_present` DIRECT charge with the
+  platform fee). They call Stripe's REST API directly and resolve the connected account
+  server-side from the tablet's `kiosk` tag via `kiosks.slug`, so a caller can never choose
+  which account to charge. Deployed with JWT off (public, like the Xano endpoints); optional
+  `KIOSK_SHARED_SECRET` header hardening; secret `STRIPE_SECRET_KEY` (+ optional
+  `STRIPE_PLATFORM_FEE_BPS`) set as function secrets. Card sales record into
+  `stripe_transactions` (source=`kiosk`) through the webhook; cash sales write `cash_sales`.
+  Migration `kiosk_pos` adds the `kiosks` connect/terminal columns + `cash_sales`;
+  `20260712120000_kiosk_business_mapping.sql` seeds the mapping (kiosk1 -> Key West, kiosk2/kiosk3
+  -> Miami Skyline, kiosk4 -> Jet Ski, a new minimal business). Still needs go-live config
+  (`STRIPE_SECRET_KEY` function secret, real Terminal Locations, and the Jet Ski business's Stripe
+  connected account) and the tablet pointed here. `kiosk_tours` remains legacy/unused.
 - **Payments (Stripe)** are largely built (Supabase-native replication of the live Xano
   Connect model; Xano is never written to). Model: Stripe Connect **direct charges** on each
   business's connected account with a platform `application_fee` (Prime's cut). Built:

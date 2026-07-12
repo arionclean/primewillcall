@@ -273,13 +273,19 @@ role. `stripe_events`: RLS on, no policies (service-role only).
   link for a booking (RLS authorizes the read, direct charge on the business's account with
   the platform fee) and send it to the customer; surfaced by the "Payment link" button in the
   booking edit modal.
-- **Kiosk POS (Stripe Terminal)**: `POST /api/kiosk/connection-token` (Terminal connection
-  token) + `POST /api/kiosk/payment-intent` (`card_present` direct charge with the platform
-  fee) for the PrimeKiosk tablet. Both resolve the connected account server-side from the
-  tablet's `kiosk` tag (`kiosks.slug`, via `src/lib/kiosk/resolve.ts`), so the caller can
-  never pick the account. Card sales land in `stripe_transactions` (`source='kiosk'`) through
-  the webhook; cash sales write `cash_sales`. Still needs go-live config (real Terminal
-  Locations + kiosk->business mappings) and the tablet pointed here.
+- **Kiosk POS (Stripe Terminal)**: two **Supabase Edge Functions** (not Vercel routes), so the
+  always-on POS traffic never depends on the web app: `kiosk-connection-token` (Terminal
+  connection token) + `kiosk-payment-intent` (`card_present` direct charge with the platform
+  fee) for the PrimeKiosk tablet (`supabase/functions/kiosk-*`). Both call Stripe's REST API
+  directly and resolve the connected account from the tablet's `kiosk` tag (`kiosks.slug`) with
+  the service role, so the caller can never pick the account. Deployed with JWT off (public,
+  like the Xano endpoints); optional `KIOSK_SHARED_SECRET` header; secret `STRIPE_SECRET_KEY`
+  (+ optional `STRIPE_PLATFORM_FEE_BPS`). Card sales land in `stripe_transactions`
+  (`source='kiosk'`) through the webhook; cash sales write `cash_sales`. Kiosk->business mapping
+  is seeded (`20260712120000_kiosk_business_mapping.sql`): kiosk1 -> Key West, kiosk2/kiosk3 ->
+  Miami Skyline, kiosk4 -> Jet Ski (a new minimal business, needs full onboarding). Still needs
+  go-live config (`STRIPE_SECRET_KEY` function secret, real Terminal Locations, and the Jet Ski
+  business's Stripe connected account) and the tablet pointed here.
 
 ### Out of scope (follow-ups; schema already laid)
 Taking payment inline in the internal `/schedule` new-booking flow, and saved-customer flows
