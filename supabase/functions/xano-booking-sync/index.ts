@@ -184,20 +184,41 @@ async function findOrCreateCustomer(
   phone: string | null,
   email: string | null,
 ): Promise<string> {
+  // Deterministic dedup key, shared with the app's dual-write so two writers creating the
+  // same customer converge on one row instead of duplicating. Must match the app's formula
+  // EXACTLY (business_id:norm(name):norm(phone)). See docs/booking-dual-write.md.
+  const dedupKey = `${businessId}:${norm(name)}:${norm(phone)}`;
+
+  // Fast path: a keyed customer already exists.
+  const { data: keyed } = await sb
+    .from("customers")
+    .select("id")
+    .eq("dedup_key", dedupKey)
+    .maybeSingle();
+  if (keyed?.id) return keyed.id as string;
+
+  // Legacy path: match a pre-key customer by name + phone (the 78k rows without a dedup_key),
+  // then backfill its key so future lookups collapse onto it.
   const phoneDigits = norm(phone);
   const nameNorm = norm(name);
   const esc = name.replace(/[%_\\]/g, (m) => "\\" + m);
   const { data: cands } = await sb
     .from("customers")
-    .select("id, full_name, phone")
+    .select("id, full_name, phone, dedup_key")
     .eq("business_id", businessId)
     .ilike("full_name", esc)
     .limit(50);
   for (const c of cands ?? []) {
     if (norm(c.full_name) === nameNorm && norm(c.phone) === phoneDigits) {
+      if (!c.dedup_key) {
+        // Backfill; a conflict (another row already claimed the key) is ignored.
+        await sb.from("customers").update({ dedup_key: dedupKey }).eq("id", c.id);
+      }
       return c.id as string;
     }
   }
+
+  // Create new, keyed.
   const { data: ins, error } = await sb
     .from("customers")
     .insert({
@@ -206,11 +227,20 @@ async function findOrCreateCustomer(
       phone,
       email,
       legacy_source: "xano",
+      dedup_key: dedupKey,
     })
     .select("id")
     .single();
-  if (error) throw new Error(`customer insert: ${error.message}`);
-  return ins!.id as string;
+  if (!error && ins) return ins.id as string;
+
+  // Lost a race on dedup_key (another writer inserted it first): re-read and return it.
+  const { data: retry } = await sb
+    .from("customers")
+    .select("id")
+    .eq("dedup_key", dedupKey)
+    .maybeSingle();
+  if (retry?.id) return retry.id as string;
+  throw new Error(`customer upsert: ${error?.message ?? "unknown"}`);
 }
 
 type Result = { legacy_id: string | null; ok: boolean; error?: string };

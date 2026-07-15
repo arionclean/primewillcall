@@ -394,6 +394,7 @@ export type Database = {
         Row: {
           business_id: string
           created_at: string
+          dedup_key: string | null
           email: string | null
           full_name: string
           id: string
@@ -406,6 +407,7 @@ export type Database = {
         Insert: {
           business_id: string
           created_at?: string
+          dedup_key?: string | null
           email?: string | null
           full_name: string
           id?: string
@@ -418,6 +420,7 @@ export type Database = {
         Update: {
           business_id?: string
           created_at?: string
+          dedup_key?: string | null
           email?: string | null
           full_name?: string
           id?: string
