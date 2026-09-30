@@ -216,9 +216,11 @@ export function parseBookingEmail(input: {
 
   // "PAX" is a section header in this layout, not a total: the number after it
   // belongs to the "N Adult" line. Only treat it as a real total when it is NOT
-  // immediately followed by a pax-tier word.
+  // immediately followed by a pax-tier word. The \b after the digits stops the
+  // lookahead being dodged by backtracking: without it "PAX 11 Adults" read as a
+  // total of 1 (the "1" before "1 Adults"), and every group of 10+ was flagged.
   const paxTotal = toIntOrNull(
-    matchOne(text, /\bPAX\s+(\d+)(?!\s*(?:adults?|child|children|infants?))/i),
+    matchOne(text, /\bPAX\s+(\d+)\b(?!\s*(?:adults?|child|children|infants?))/i),
   );
   let adult = toInt(matchOne(text, /(\d+)?\s*Adults?\b/));
   const child = toInt(matchOne(text, /(\d+)\s*Child(?:ren|s)?\b/));

@@ -138,3 +138,28 @@ Deno.test("a foreign phone keeps its plus", () => {
   // A US number is untouched.
   assertEquals(parseBookingEmail(REAL).phone, "14147087727");
 });
+
+Deno.test("a group of ten or more is not flagged as a head count mismatch", () => {
+  // "PAX 11 Adults" once read as a total of 1: the regex backtracked to the first
+  // "1" so the "not followed by Adults" check passed, and 11 != 1 texted the owner.
+  for (const line of ["PAX 11 Adults", "PAX 10 Adult", "PAX 12 Adult 3 Child"]) {
+    const r = parseBookingEmail({
+      ...REAL,
+      text: REAL.text.replace("PAX 3 Adult 1 Child", line),
+    });
+    assertEquals(r.paxTotal, null, line);
+    assertEquals(r.diagnostics.paxMismatch, false, line);
+  }
+  const r = parseBookingEmail({
+    ...REAL,
+    text: REAL.text.replace("PAX 3 Adult 1 Child", "PAX 11 Adults"),
+  });
+  assertEquals(r.adult, 11);
+  // A real total with no tier line still reads in full.
+  const jetSki = parseBookingEmail({
+    ...REAL,
+    text: REAL.text.replace("PAX 3 Adult 1 Child", "PAX 12 Price per jet ski"),
+  });
+  assertEquals(jetSki.paxTotal, 12);
+  assertEquals(jetSki.adult, 12);
+});
