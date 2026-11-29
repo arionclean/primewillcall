@@ -3932,6 +3932,10 @@ export type Database = {
         }[]
       }
       web_employee_lock: { Args: { p_employee: string }; Returns: undefined }
+      voucher_repeats: {
+        Args: { b: Database["public"]["Tables"]["bookings"]["Row"] }
+        Returns: Json
+      }
       web_employee_unlock: {
         Args: { p_pin: string }
         Returns: {

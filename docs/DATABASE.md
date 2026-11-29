@@ -953,6 +953,26 @@ the voucher URL (migration `groupon_voucher_codes_from_notes` scrubbed the old o
 recovered the codes of the mirrored rows from them). The Xano mirror composes the fuller
 "code X · voucher URL" note Bubble staff read from the two columns.
 
+### Repeated vouchers
+Guests reused a voucher screenshot to book again (found 2026-11-28: one 6-person voucher
+on six bookings from Oct 16 to Nov 28, 17 repeats in all, every one checked in). The
+`/gp` page stopped the same voucher twice inside one reservation, but only in the
+browser, and nothing looked at bookings already made. Now both public steps refuse a code
+that is already on a **live** booking (not cancelled, not voided, not an unpaid checkout,
+so a guest who abandoned Stripe can come back and finish): `gp-validate` at upload, so the
+guest is told before filling the form, and `gp-book` before it writes, which also refuses
+the same code twice in one request. Both go through `usedVoucherCodes()` in
+`_shared/gp-voucher-used.ts`, and the guest reads `VOUCHER_USED_MESSAGE` in the page's
+existing error box. It is a hard refusal: a guest who must change a booking calls, and
+staff book it on `/schedule`. The lookup is `&&` on the GIN index
+`bookings_groupon_voucher_codes_gin` (0.15 ms).
+
+`voucher_repeats(bookings)` is a PostgREST computed column (like `source_label`) that
+returns the other live bookings sharing one of a row's codes, or null. Nothing reads it
+yet: it is there for a staff-side flag on the bookings list, held back by the owner's
+call (no visual change for now). The "Redeem" toggle is still only a mark and never asks
+Groupon.
+
 ## Analytics source labels
 
 `/analytics` groups bookings by `bookings.source_channel`, which holds whatever the

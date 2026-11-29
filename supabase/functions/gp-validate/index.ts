@@ -18,6 +18,7 @@
 // Body: multipart/form-data with `file`.
 
 import { corsHeaders, db, json, SERVICE_KEY, SUPABASE_URL } from "../_shared/gp.ts";
+import { usedVoucherCodes, VOUCHER_USED_MESSAGE } from "../_shared/gp-voucher-used.ts";
 import { withSentry } from "../_shared/sentry.ts";
 
 const MAX_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -157,6 +158,18 @@ Deno.serve(withSentry("gp-validate", async (req) => {
         "We can't see the Redemption Code in that screenshot. In the Groupon app, open the voucher and tap \"View Voucher\" so the Redemption Code is showing, then take the screenshot again.",
       imageUrl,
     });
+  }
+
+  // A voucher already on a booking is refused here, before the guest fills the form.
+  // gp-book asks again before it writes (see _shared/gp-voucher-used.ts). A failed
+  // read lets the upload through: gp-book's check still stands behind it.
+  try {
+    if ((await usedVoucherCodes([voucherCode])).length > 0) {
+      console.warn("[gp-validate] voucher already used:", voucherCode);
+      return json({ valid: false, error: "voucher_used", message: VOUCHER_USED_MESSAGE, imageUrl });
+    }
+  } catch (err) {
+    console.error("[gp-validate]", err);
   }
 
   return json({

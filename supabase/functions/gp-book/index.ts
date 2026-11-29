@@ -32,6 +32,7 @@ import {
   json,
   STRIPE_META,
 } from "../_shared/gp.ts";
+import { usedVoucherCodes, VOUCHER_USED_MESSAGE } from "../_shared/gp-voucher-used.ts";
 import { withSentry } from "../_shared/sentry.ts";
 const STRIPE_SECRET_KEY = Deno.env.get("STRIPE_SECRET_KEY") ?? "";
 const stripe = STRIPE_SECRET_KEY
@@ -105,6 +106,28 @@ Deno.serve(withSentry("gp-book", async (req) => {
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(slotStart)) {
     return json({ ok: false, error: "bad_datetime", message: "Pick a valid date and time." }, 400);
+  }
+
+  // One voucher, one booking. The same code twice in this request, or a code already
+  // on a live booking, is refused before anything is written. The page refuses both
+  // earlier (in the browser, and in gp-validate); this is the check a caller that
+  // skips the page cannot get around. See _shared/gp-voucher-used.ts.
+  if (new Set(voucherCodes).size !== voucherCodes.length) {
+    return json({ ok: false, error: "voucher_used", message: VOUCHER_USED_MESSAGE }, 409);
+  }
+  let used: string[];
+  try {
+    used = await usedVoucherCodes(voucherCodes);
+  } catch (err) {
+    console.error("[gp-book]", err);
+    return json(
+      { ok: false, error: "server_error", message: "Could not save your reservation. Please try again." },
+      500,
+    );
+  }
+  if (used.length > 0) {
+    console.warn("[gp-book] voucher already used:", used.join(", "));
+    return json({ ok: false, error: "voucher_used", message: VOUCHER_USED_MESSAGE }, 409);
   }
 
   // Authoritative product + fee (never trust the client's fee).
