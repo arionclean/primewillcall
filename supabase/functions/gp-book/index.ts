@@ -32,7 +32,12 @@ import {
   json,
   STRIPE_META,
 } from "../_shared/gp.ts";
-import { usedVoucherCodes, VOUCHER_USED_MESSAGE } from "../_shared/gp-voucher-used.ts";
+import {
+  linkVoucherScans,
+  scannedNumbers,
+  usedVoucherNumbers,
+  VOUCHER_USED_MESSAGE,
+} from "../_shared/gp-voucher-used.ts";
 import { withSentry } from "../_shared/sentry.ts";
 const STRIPE_SECRET_KEY = Deno.env.get("STRIPE_SECRET_KEY") ?? "";
 const stripe = STRIPE_SECRET_KEY
@@ -108,16 +113,23 @@ Deno.serve(withSentry("gp-book", async (req) => {
     return json({ ok: false, error: "bad_datetime", message: "Pick a valid date and time." }, 400);
   }
 
-  // One voucher, one booking. The same code twice in this request, or a code already
-  // on a live booking, is refused before anything is written. The page refuses both
-  // earlier (in the browser, and in gp-validate); this is the check a caller that
-  // skips the page cannot get around. See _shared/gp-voucher-used.ts.
-  if (new Set(voucherCodes).size !== voucherCodes.length) {
-    return json({ ok: false, error: "voucher_used", message: VOUCHER_USED_MESSAGE }, 409);
-  }
+  // One voucher, one booking. The same voucher twice in this request, or a voucher
+  // already on a live booking, is refused before anything is written. A voucher is
+  // matched on every number read off it: the codes the page sends, plus the numbers
+  // gp-validate recorded for these images (the Groupon VS number as well as the
+  // Redemption Code). The page refuses both earlier (in the browser, and in
+  // gp-validate); this is the check a caller that skips the page cannot get around.
+  // See _shared/gp-voucher-used.ts.
   let used: string[];
+  let repeated = new Set(voucherCodes).size !== voucherCodes.length;
   try {
-    used = await usedVoucherCodes(voucherCodes);
+    const perImage = await scannedNumbers(imageUrls);
+    const seen = new Set<string>();
+    for (const numbers of perImage) {
+      if (numbers.some((n) => seen.has(n))) repeated = true;
+      numbers.forEach((n) => seen.add(n));
+    }
+    used = await usedVoucherNumbers([...voucherCodes, ...seen]);
   } catch (err) {
     console.error("[gp-book]", err);
     return json(
@@ -125,8 +137,8 @@ Deno.serve(withSentry("gp-book", async (req) => {
       500,
     );
   }
-  if (used.length > 0) {
-    console.warn("[gp-book] voucher already used:", used.join(", "));
+  if (repeated || used.length > 0) {
+    console.warn("[gp-book] voucher already used:", repeated ? "same voucher twice" : used.join(", "));
     return json({ ok: false, error: "voucher_used", message: VOUCHER_USED_MESSAGE }, 409);
   }
 
@@ -198,6 +210,9 @@ Deno.serve(withSentry("gp-book", async (req) => {
   }
 
   const booking = { id: created.booking_id, public_token: created.public_token };
+  // The vouchers' recorded numbers now belong to this booking, so the next upload of
+  // any of them is refused whichever number is read.
+  await linkVoucherScans(imageUrls, booking.id);
   const totalCents = created.total_cents;
 
   // Free product: no Stripe, and the webhook that normally mirrors a paid booking will

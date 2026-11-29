@@ -963,9 +963,20 @@ so a guest who abandoned Stripe can come back and finish): `gp-validate` at uplo
 guest is told before filling the form, and `gp-book` before it writes, which also refuses
 the same code twice in one request. Both go through `usedVoucherCodes()` in
 `_shared/gp-voucher-used.ts`, and the guest reads `VOUCHER_USED_MESSAGE` in the page's
-existing error box. It is a hard refusal: a guest who must change a booking calls, and
+existing error box.
+
+A voucher shows two numbers, the Redemption Code and the Groupon number (`VS-XXXX-...`),
+and a booking keeps only one in `groupon_voucher_codes`. So `gp-validate` records every
+number read off an accepted voucher in **`groupon_voucher_scans`** (image URL, kept code,
+`numbers[]`; it asks `gp-voucher-vision` with `debug: true` for the OCR text and runs
+`findVoucherCodes` on it), and `gp-book` links those rows to the booking it creates (by
+the image URLs the page sends back), so a later copy is caught whichever number is read.
+The check matches against both that table and the bookings' codes. Kept off `bookings`
+so recording a number fires no booking trigger. Owner-readable, nothing shows it.
+Bookings made before 2026-11-28 have no row there: they are matched on their stored code
+only (one row was added by hand for the Oct 16 voucher reused five times). It is a hard refusal: a guest who must change a booking calls, and
 staff book it on `/schedule`. The lookup is `&&` on the GIN index
-`bookings_groupon_voucher_codes_gin` (0.15 ms).
+`bookings_groupon_voucher_codes_gin` (0.15 ms) and `groupon_voucher_scans_numbers_gin`.
 
 `voucher_repeats(bookings)` is a PostgREST computed column (like `source_label`) that
 returns the other live bookings sharing one of a row's codes, or null. Nothing reads it

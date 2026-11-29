@@ -18,7 +18,12 @@
 // Body: multipart/form-data with `file`.
 
 import { corsHeaders, db, json, SERVICE_KEY, SUPABASE_URL } from "../_shared/gp.ts";
-import { usedVoucherCodes, VOUCHER_USED_MESSAGE } from "../_shared/gp-voucher-used.ts";
+import {
+  recordVoucherScan,
+  usedVoucherNumbers,
+  VOUCHER_USED_MESSAGE,
+  voucherNumbers,
+} from "../_shared/gp-voucher-used.ts";
 import { withSentry } from "../_shared/sentry.ts";
 
 const MAX_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -40,6 +45,8 @@ interface VisionResult {
   passengers?: unknown;
   voucher_code?: unknown;
   reason?: unknown;
+  /** The OCR text, returned because this asks with `debug: true`. */
+  ocr_text?: unknown;
 }
 
 /**
@@ -52,7 +59,9 @@ async function classifyVoucherImage(imageUrl: string): Promise<VisionResult | nu
     const res = await fetch(`${SUPABASE_URL}/functions/v1/gp-voucher-vision`, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${SERVICE_KEY}` },
-      body: JSON.stringify({ image_url: imageUrl }),
+      // `debug` adds the OCR text to the answer (nothing else changes), so every
+      // number on the voucher can be recorded, not only the one the booking keeps.
+      body: JSON.stringify({ image_url: imageUrl, debug: true }),
       signal: AbortSignal.timeout(VISION_TIMEOUT_MS),
     });
     if (!res.ok) return null;
@@ -160,17 +169,22 @@ Deno.serve(withSentry("gp-validate", async (req) => {
     });
   }
 
-  // A voucher already on a booking is refused here, before the guest fills the form.
-  // gp-book asks again before it writes (see _shared/gp-voucher-used.ts). A failed
-  // read lets the upload through: gp-book's check still stands behind it.
+  // A voucher already on a booking is refused here, before the guest fills the form,
+  // matched on every number read off it (Redemption Code and VS number). gp-book asks
+  // again before it writes (see _shared/gp-voucher-used.ts). A failed read lets the
+  // upload through: gp-book's check still stands behind it.
+  const ocrText = typeof result.ocr_text === "string" ? result.ocr_text : "";
+  const numbers = voucherNumbers(voucherCode, ocrText);
   try {
-    if ((await usedVoucherCodes([voucherCode])).length > 0) {
-      console.warn("[gp-validate] voucher already used:", voucherCode);
+    const used = await usedVoucherNumbers(numbers);
+    if (used.length > 0) {
+      console.warn("[gp-validate] voucher already used:", used.join(", "));
       return json({ valid: false, error: "voucher_used", message: VOUCHER_USED_MESSAGE, imageUrl });
     }
   } catch (err) {
     console.error("[gp-validate]", err);
   }
+  await recordVoucherScan(imageUrl, voucherCode, numbers);
 
   return json({
     valid: true,
