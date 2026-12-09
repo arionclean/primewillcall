@@ -1727,7 +1727,12 @@ function BookingRowItem({
             />
           ) : null}
           {caps.canAddToPeek ? (
-            <PeekButton inPeek={booking.peek} busy={busy} onToggle={onTogglePeek} />
+            <PeekButton
+            inPeek={booking.peek}
+            busy={busy}
+            onToggle={onTogglePeek}
+            confirmation={booking.business_tour?.tour?.id === KEY_WEST_DAY_TRIPS_TOUR_ID}
+          />
           ) : null}
           {photoUrls.length > 0 ? (
             <button
@@ -1918,7 +1923,12 @@ function BookingRowItem({
           />
         ) : null}
         {caps.canAddToPeek ? (
-          <PeekButton inPeek={booking.peek} busy={busy} onToggle={onTogglePeek} />
+          <PeekButton
+            inPeek={booking.peek}
+            busy={busy}
+            onToggle={onTogglePeek}
+            confirmation={booking.business_tour?.tour?.id === KEY_WEST_DAY_TRIPS_TOUR_ID}
+          />
         ) : null}
         {note ? (
           <div
@@ -2090,14 +2100,24 @@ function BookingPhotosModal({
   );
 }
 
+/**
+ * The Key West Day Trips tour (every business's copy). Its guests are not
+ * entered into Peek; the desk uses the same yellow mark to record that the
+ * confirmation was sent, so the button says so for this tour.
+ */
+const KEY_WEST_DAY_TRIPS_TOUR_ID = "cb2af7ea-3847-4960-9ab1-1b642f69732d";
+
 function PeekButton({
   inPeek,
   busy,
   onToggle,
+  confirmation = false,
 }: {
   inPeek: boolean;
   busy: boolean;
   onToggle: () => void;
+  /** Label it as "confirmation sent" instead of Peek (Key West Day Trips). */
+  confirmation?: boolean;
 }) {
   return (
     <button
@@ -2106,9 +2126,13 @@ function PeekButton({
       disabled={busy}
       aria-pressed={inPeek}
       title={
-        inPeek
-          ? "This booking is in Peek. Click to undo."
-          : "Mark this booking as added to Peek."
+        confirmation
+          ? inPeek
+            ? "The confirmation was sent. Click to undo."
+            : "Mark that the confirmation was sent."
+          : inPeek
+            ? "This booking is in Peek. Click to undo."
+            : "Mark this booking as added to Peek."
       }
       className={cn(
         "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
@@ -2117,7 +2141,13 @@ function PeekButton({
           : "border-input bg-background text-muted-foreground hover:bg-muted hover:text-foreground",
       )}
     >
-      {inPeek ? "In Peek" : "Add to Peek"}
+      {confirmation
+        ? inPeek
+          ? "Confirmation sent"
+          : "Send confirmation"
+        : inPeek
+          ? "In Peek"
+          : "Add to Peek"}
     </button>
   );
 }
