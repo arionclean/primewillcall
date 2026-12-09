@@ -2142,9 +2142,7 @@ function PeekButton({
       )}
     >
       {confirmation
-        ? inPeek
-          ? "Confirmation sent"
-          : "Send confirmation"
+        ? "Confirmation sent"
         : inPeek
           ? "In Peek"
           : "Add to Peek"}
