@@ -4,9 +4,58 @@
     {
       "name": "Next.js dev (Turbopack)",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev"],
+      "runtimeArgs": [
+        "run",
+        "dev"
+      ],
       "port": 3000,
       "autoPort": true
+    },
+    {
+      "name": "Arionclean CRM (Supabase branch, temporary)",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "/Users/main/Projects/crm-supabase/Projects/crm",
+        "exec",
+        "--",
+        "next",
+        "dev",
+        "/Users/main/Projects/crm-supabase/Projects/crm",
+        "-p",
+        "3200"
+      ],
+      "port": 3200
+    },
+    {
+      "name": "Stripe accounts preview: local functions (temporary)",
+      "runtimeExecutable": "/Users/main/.deno/bin/deno",
+      "runtimeArgs": [
+        "run",
+        "--node-modules-dir=none",
+        "--no-prompt",
+        "--allow-net",
+        "--allow-env",
+        "--allow-read",
+        "--allow-sys",
+        "--allow-run=stripe",
+        "/private/tmp/claude-501/-Users-main-primewillcall/7a084b9e-0b1c-4a4d-a5a2-42ecf0edc7a3/scratchpad/stripe-preview/runner.ts"
+      ],
+      "port": 54400
+    },
+    {
+      "name": "Stripe accounts preview: app (temporary)",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "/Users/main/primewillcall-worktrees/business-stripe-accounts",
+        "run",
+        "dev",
+        "--",
+        "-p",
+        "3100"
+      ],
+      "port": 3100
     }
   ]
 }
