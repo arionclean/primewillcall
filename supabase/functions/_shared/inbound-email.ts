@@ -11,6 +11,9 @@
 //           ->  email-booking-parse          (regex + AI product match, no writes)
 //           ->  xano-booking-sync            (upsert the booking, keyed on the OTA ref)
 //
+// An email forwarded by Make (provider 'make') arrives with its body, so the row
+// starts with raw_text and the first step never calls Resend.
+//
 // Every step is safe to repeat. The parse writes nothing that matters twice, and the
 // sync upserts on the booking key, so a retry updates the one booking instead of
 // making a second. That is what lets the sweep be dumb about retrying.
@@ -44,6 +47,8 @@ const COMPANY_MIAMI = "1712894857551x926333421634977800";
 
 export type InboundRow = {
   id: string;
+  /** 'resend' or 'make'. Optional: only the step note reads it. */
+  provider?: string | null;
   provider_email_id: string;
   subject: string | null;
   raw_text: string | null;
@@ -240,7 +245,7 @@ export function companyFor(recipients: string[]): string {
 }
 
 /** Crude tag strip, only ever a fallback for an email with no text part. */
-function htmlToText(html: string): string {
+export function htmlToText(html: string): string {
   return html
     .replace(/<(script|style)[\s\S]*?<\/\1>/gi, " ")
     .replace(/<br\s*\/?>/gi, "\n")
@@ -384,7 +389,9 @@ export async function processInbound(row: InboundRow): Promise<ProcessOutcome> {
     learned.recipients = recipients;
     return {
       value: null,
-      note: reused
+      note: row.provider === "make"
+        ? `Came with the email, forwarded by Make (${text.length.toLocaleString("en-US")} characters)`
+        : reused
         ? "Used the copy kept from the first read"
         : `Fetched the email from Resend (${text.length.toLocaleString("en-US")} characters)`,
       data: { recipients: recipients.slice(0, 5) },

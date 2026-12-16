@@ -344,11 +344,11 @@ async function checkSilence(
       `OTA email normally arrives through the day, so this usually means the intake ` +
       `itself is broken rather than that nobody booked. Check, in this order:\n` +
       `  1. The forwarding rule on the reservations mailbox.\n` +
-      `  2. The MX record on the Resend inbound domain.\n` +
-      `  3. The Resend webhook (is it still pointed at email-inbound, is it failing?).\n\n` +
+      `  2. The Make scenario "Mailhook-sky trigger" (is it on, are its runs failing?).\n` +
+      `  3. If the mailbox still forwards to Resend: the Resend webhook and its quota.\n\n` +
       `Bookings made in this window are NOT on the manifest.\n${MAILROOM_URL}`,
     `PrimeWillCall Mailroom: no OTA booking emails for ${hours}h ${mins}m. ` +
-      `Check the mailbox forwarding, the MX record and the Resend webhook.`,
+      `Check the mailbox forwarding and the Make scenario "Mailhook-sky trigger".`,
   );
   await sb
     .from("inbound_email_settings")
